@@ -141,6 +141,10 @@ uv run --with pillow python screenshots/tools/banner_bg.py --scenario 11 --span-
 uv run --with pillow --with resvg-py python screenshots/tools/banner.py
 ```
 
+## Release notes — v1.2.2
+
+A maintenance release, built with the current Pebble SDK. Nothing changes in how the face looks or works.
+
 ## Release notes — v1.2.1
 
 - **Watchfaces list icon** — the face shows a hurricane icon in the watch's Watchfaces list, in place of the generic one
@@ -188,7 +192,7 @@ And one settings change:
 ## App information
 
 - **Author / company**: Leo Herzog (`companyName` in the built PBW)
-- **Version**: 1.2.1 (`versionLabel`)
+- **Version**: 1.2.2 (`versionLabel`)
 - **UUID**: `6808fb9d-6728-4be3-8e2a-e65cba4e94c6`
 - **Type**: watchface
 - **Platforms**: emery, basalt, gabbro, chalk

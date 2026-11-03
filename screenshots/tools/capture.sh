@@ -62,8 +62,8 @@ fi
 
 sleep 4        # let the frame paint and the text slots settle
 
-# Applied after the final `pebble install`, which resyncs the watch clock from
-# the host and silently discards an earlier emu-set-time (exit status 0).
+# Applied after the final `pebble install`: the booting install sets the watch
+# to host time and would discard an earlier emu-set-time (exit status 0).
 CLOCK=$(python3 -c "
 import json, time
 s=[x for x in json.load(open('$HERE/scenarios.json')) if x['id']==$SID][0]

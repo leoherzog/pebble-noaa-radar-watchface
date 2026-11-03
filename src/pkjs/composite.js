@@ -176,9 +176,10 @@ function foldTo16(hist, tier) {
 //
 // The firmware's topleft_mask for each round display, keyed by width: row y
 // shows columns [m, w - 1 - m] with m = mask[min(y, h - 1 - y)]
-// (reference/PebbleOS/fw/board/displays/display_getafix.c; 180 is
-// g_gbitmap_legacy_3x_data_row_infos, the table SDK 4.33's chalk QEMU image
-// carries too).
+// (reference/PebbleOS fw/board/displays/display_gabbro.c for 260, as a
+// quadrant mask; 180 is g_gbitmap_legacy_3x_data_row_infos in
+// fw/applib/graphics/8_bit/framebuffer.c, the table chalk's QEMU image carries
+// too).
 // Only these tables are safe: a computed circle one pixel too tight would
 // blank a pixel the watch shows. The watch draws the composite at its full
 // bounds, so frame pixels and display pixels coincide.
@@ -219,8 +220,8 @@ function hiddenPixels(w, h, round) {
 // ---------------------------------------------------------------------------
 //
 // Constraints below are verified against the firmware decoder
-// (reference/PebbleOS/fw/applib/vendor/uPNG/upng.c and
-// .../graphics/gbitmap_png.c). Violate any of them and the decode fails
+// (reference/PebbleOS third_party/upng/upng/upng.c and
+// fw/applib/graphics/gbitmap_png.c). Violate any of them and the decode fails
 // silently: the firmware hands back a GBitmap with a NULL pixel buffer.
 //
 //   - Exactly one IDAT chunk. upng.c carries "TODO : fix for multiple

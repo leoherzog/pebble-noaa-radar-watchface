@@ -218,8 +218,8 @@ static int32_t isqrt32(int32_t v) {
 
 // Visible width of window row y: the chord of the circle inscribed in the
 // display, rounded down, whatever the obstruction. Centred, it never reaches a
-// pixel outside the firmware's round mask (display_getafix.c) on chalk or
-// gabbro.
+// pixel outside the firmware's round masks (framebuffer.c for chalk,
+// display_gabbro.c for gabbro).
 static int16_t chord_w(int y) {
   int32_t d = 2 * y - (PBL_DISPLAY_HEIGHT - 1);
   int32_t v = (int32_t)PBL_DISPLAY_WIDTH * PBL_DISPLAY_WIDTH - d * d;

@@ -131,9 +131,9 @@ frozen firmware and QEMU images, and most of what differs follows that line.
 
 ## Watch clock
 
-Each tile sets its own clock with `pebble emu-set-time`. Its traps, including
-the clock race in `pebble screenshot`, are in CLAUDE.md under "Running the
-emulator from a non-graphical shell". What is specific to this gallery:
+Each tile sets its own clock with `pebble emu-set-time`. Its traps are in
+CLAUDE.md under "Running the emulator from a non-graphical shell". What is
+specific to this gallery:
 
 - Ten tiles are set **backwards**, to spread times of day and weekdays across
   the sheet. Backwards is free except for a sun slot: the phone computes the
@@ -261,8 +261,7 @@ the first line of `fetchWeather()`:
 
 `seed.py` sets `WxPinned` only for a scenario with a `weather` field. The
 early return skips every NWS request, so no interval gate, location change or
-live alert can replace a seeded record. It also skips the timeline push, which
-the emulator cannot deliver anyway.
+live alert can replace a seeded record. It also skips the timeline push.
 
 Then `pebble build`, and:
 
@@ -308,13 +307,14 @@ All of them live in `screenshots/tools/`.
   store: `cfg2`, the phone-side keys and the weather records. CLAUDE.md has the
   seeding format and why the wipe is mandatory. It does not write
   `TimelineAlerts`, so every tile runs with pins on: a tile without pinned
-  weather makes one extra alerts fetch, plus a `TL insertTimelinePin
-  unavailable` log line when the point has a severe alert, while a pinned tile
-  makes no NWS request at all. Neither shows in the capture; seed the key to
-  `'0'` if a scenario needs the off arm. The flash wipe makes every capture a
-  first run on the watch, logged as `First run, text size <n>`, and the seeded
-  `cfg2` then sets all four sizes, so the emulator's Text Size never reaches a
-  tile.
+  weather makes one extra alerts fetch, and inserts a pin into the emulator's
+  timeline when the point has a severe alert, while a pinned tile makes no NWS
+  request at all. Neither shows in the capture unless that pin starts near the
+  tile's watch clock, where Quick View can cover the face. Unverified until a
+  capture meets a live severe alert. Seed the key to `'0'` if a scenario needs
+  the off arm. The flash wipe makes every capture a first run on the watch,
+  logged as `First run, text size <n>`, and the seeded `cfg2` then sets all
+  four sizes, so the emulator's Text Size never reaches a tile.
 - `emu.sh`: sourced by `capture.sh` and `emu-probe.sh`, never run. It holds
   `cleanup`, `boot` with its single retry, `relaunch_logged`, and the `--sdk`
   argument built from `PEBBLE_EMULATOR_VERSION` that both scripts pass to every
@@ -374,14 +374,15 @@ GALLERY_DIR=/tmp/gallery-new bash screenshots/tools/sweep.sh "emery basalt gabbr
 uv run --with pillow python screenshots/tools/pixdiff.py /tmp/gallery-old /tmp/gallery-new
 ```
 
-Expect 0 on every tile, provided both passes run on the same day and on the
-same side of New York's sunset: the basemap drifts over weeks, tile 10's clock
-resolves on the capture date, and its sun span rolls to the next day's pair at
-sunset. Tile 04 is left out because its `now+7m` clock moves with capture time.
-A tile whose only diff is the clock digits shows the screenshot clock race (see
-[Watch clock](#watch-clock)), not a regression. Confirm it by checking that the
-phone-side `Composite … hash <h>` line matches across the two runs, which
-settles whether the *image* changed independently of the text.
+Expect 0 on every tile, provided both passes run on the same SDK, on the same
+day and on the same side of New York's sunset: the basemap drifts over weeks,
+tile 10's clock resolves on the capture date, and its sun span rolls to the
+next day's pair at sunset. An SDK whose emulator firmware carries PebbleOS
+`d81d1a0e4` (v4.42.0) redraws Large's `N` and `s`, so every Large line holding
+one diffs against a pass from an older one. Tile 04 is left out because its
+`now+7m` clock moves with capture time. For a tile whose only diff is text,
+check whether the phone-side `Composite … hash <h>` line matches across the
+two runs, which settles whether the *image* changed independently of the text.
 
 To compare two builds, run each from its own scratch copy (see
 [Reproducing](#reproducing)) with its own `GALLERY_DIR`. A baseline copy made
