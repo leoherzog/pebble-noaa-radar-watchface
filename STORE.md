@@ -64,8 +64,12 @@ api.weather.gov — all free, no API keys, no accounts.
   no imagery or weather outside the country.
 - Needs the Pebble phone app for location, networking, and settings. The
   yellow and red timeline cards need version 1.14.0.1 or newer.
+- Pebble app 2.0 and newer asks before the face can use your location, your
+  timeline, and the three sites its maps and weather come from. Allow them all
+  to get the full face.
 - Works on Pebble Time / Time Steel (basalt), Pebble Time Round (chalk),
-  Pebble Time 2 (emery), and Pebble Round 2 (gabbro).
+  Pebble Time 2 (emery), and Pebble Round 2 (gabbro). Pebble Time 2 and
+  Pebble Round 2 need PebbleOS 4.44.3 or newer.
 - On Pebble Time Round, the outermost top and bottom lines go up to Small,
   because that is where the round screen is narrowest.
 
@@ -141,6 +145,13 @@ uv run --with pillow python screenshots/tools/banner_bg.py --scenario 11 --span-
 uv run --with pillow --with resvg-py python screenshots/tools/banner.py
 ```
 
+## Release notes — v2.0.0
+
+- **Asks for permission** — on Pebble app 2.0 and newer, you choose whether the face can use your location, your timeline, and the three sites its maps and weather come from
+- **If you are updating** — on Pebble app 2.0 and newer, the radar, weather, and severe weather alerts stop updating until you tap "Allow all" on the notification from NOAA US Weather Radar. They come back at the next refresh. If you missed it or tapped "Deny all", open the face's page in the Pebble app and allow its permissions there
+- **Stays where you were** — if your location isn't available, the map keeps the last place it showed instead of jumping to New York
+- **Settings links open in your browser** — on Pebble app 2.0 and newer
+
 ## Release notes — v1.2.2
 
 - **Built with the current Pebble SDK** — a maintenance release; nothing changes in how the face looks or works
@@ -193,7 +204,7 @@ And one settings change:
 ## App information
 
 - **Author / company**: Leo Herzog (`companyName` in the built PBW)
-- **Version**: 1.2.2 (`versionLabel`)
+- **Version**: 2.0.0 (`versionLabel`)
 - **UUID**: `6808fb9d-6728-4be3-8e2a-e65cba4e94c6`
 - **Type**: watchface
 - **Platforms**: emery, basalt, gabbro, chalk

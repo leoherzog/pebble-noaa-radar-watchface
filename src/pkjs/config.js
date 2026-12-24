@@ -178,7 +178,7 @@ module.exports = [
         "messageKey": "UseGps",
         "label": "Use GPS",
         "defaultValue": true,
-        "description": "Center the map and weather on the phone's location."
+        "description": "Center the map and weather on the phone's location. On Pebble app 2.0 and newer, this needs the face's 'Use your location' permission. Without it, turn this off and enter a latitude and longitude."
       },
       {
         "type": "input",
@@ -257,7 +257,7 @@ module.exports = [
         "messageKey": "TimelineAlerts",
         "label": "Send Severe Weather Alerts to Timeline",
         "defaultValue": true,
-        "description": "Pushes NWS Severe and Extreme alerts into the Pebble timeline as pins. Pins can take up to 15 minutes to appear, so this is not a real-time alerting channel."
+        "description": "Pushes NWS Severe and Extreme alerts into the Pebble timeline as pins. Pins can take up to 15 minutes to appear, so this is not a real-time alerting channel. On Pebble app 2.0 and newer, this needs the face's 'Add pins to your timeline' permission."
       }
     ]
   },

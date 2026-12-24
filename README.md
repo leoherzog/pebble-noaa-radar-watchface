@@ -50,11 +50,17 @@ pebble install --emulator emery
 
 ## Requirements
 
-- A color Pebble: Pebble Time or Time Steel (`basalt`), Pebble Time Round (`chalk`), Pebble Time 2 (`emery`), or Pebble Round 2 (`gabbro`)
+- A color Pebble: Pebble Time or Time Steel (`basalt`), Pebble Time Round (`chalk`), Pebble Time 2 (`emery`), or Pebble Round 2 (`gabbro`). The last two need PebbleOS 4.44.3 or newer
 - A location in the United States (that's where NOAA's radar coverage ends!)
 - The Pebble phone app, for location, networking, and settings (version 1.14.0.1 or newer for the yellow and red timeline cards)
 
 On the round watches, every text line fits itself to the width of the circle at its height, shortening its text (or shrinking it, on a shrink-to-fit line) rather than running under the bezel. Pebble Time Round has the least room at the very top and bottom of its screen, so there Top Line 1 and Bottom Line 2 go up to Small, and its settings page only offers the sizes that fit.
+
+## Permissions
+
+Pebble app 2.0 and newer asks before the face can go online, use your location, or add timeline pins. When you install the face from the Pebble app, tap **Allow all**, then **Install**. When you update it, tap **Allow all** on the notification, and the radar comes back at the next refresh. To change an answer later, open the face's page in the Pebble app and look under Permissions.
+
+The map needs both the radar and the basemap site. Without Location, turn off Use GPS in the settings and enter a latitude and longitude.
 
 ## Configuration
 

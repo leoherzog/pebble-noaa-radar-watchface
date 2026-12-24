@@ -1,7 +1,7 @@
 {
   "name": "noaa-us-weather-radar",
   "author": "Leo Herzog",
-  "version": "1.2.2",
+  "version": "2.0.0",
   "keywords": [
     "pebble-app"
   ],
@@ -16,7 +16,7 @@
     "displayName": "NOAA US Weather Radar",
     "uuid": "6808fb9d-6728-4be3-8e2a-e65cba4e94c6",
     "sdkVersion": "3",
-    "manifestVersion": 1,
+    "manifestVersion": 2,
     "enableMultiJS": true,
     "targetPlatforms": [
       "emery",
@@ -31,6 +31,41 @@
       "location",
       "configurable",
       "health"
+    ],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["mapservices.weather.noaa.gov"] },
+        "reason": "To get the radar image",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["basemap.nationalmap.gov"] },
+        "reason": "To get the map under the radar",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["api.weather.gov"] },
+        "reason": "To get weather conditions, forecasts and alerts",
+        "required": true
+      },
+      {
+        "name": "Location",
+        "reason": "To center the radar and weather on where you are",
+        "required": true
+      },
+      {
+        "name": "Timeline",
+        "reason": "To show severe weather alerts while they are in effect",
+        "required": false
+      },
+      {
+        "name": "Health",
+        "reason": "To show steps, sleep, heart rate and more, if you pick them",
+        "required": false
+      }
     ],
     "messageKeys": [
       "IMG_TOTAL",

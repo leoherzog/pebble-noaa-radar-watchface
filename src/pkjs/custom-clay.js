@@ -5,6 +5,16 @@
 module.exports = function () {
   var clayConfig = this;
 
+  // On Android the Pebble app's policy script puts a second <head> before the
+  // page's. Clay adds its component styles to the first one, where the page's
+  // base styles override them.
+  var heads = document.getElementsByTagName('head');
+  if (heads.length > 1) {
+    [].slice.call(heads[0].getElementsByTagName('style')).forEach(function (el) {
+      heads[heads.length - 1].appendChild(el);
+    });
+  }
+
   // Must stay in sync with parseManualLoc() in index.js, which cannot be
   // shared for the toString() reason above. Accepts "lat, lon" or "lat lon"
   // in decimal degrees and checks the ranges.
@@ -17,6 +27,17 @@ module.exports = function () {
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
     return { lat: lat, lon: lon };
   }
+
+  // The page can reach only the hosts in package.json's usesPermissions, so its
+  // links open in the browser through the Pebble app. Without Pebble.openUrl
+  // (older apps, the emulator) they are ordinary links.
+  document.addEventListener('click', function (e) {
+    var a = e.target;
+    while (a && a.tagName !== 'A') a = a.parentNode;
+    if (!a || !window.Pebble || typeof window.Pebble.openUrl !== 'function') return;
+    e.preventDefault();
+    window.Pebble.openUrl(a.href);
+  });
 
   // Clay's capability filter dereferences activeWatchInfo, so on a runtime
   // that supplies none the first gated item throws and the page never builds.

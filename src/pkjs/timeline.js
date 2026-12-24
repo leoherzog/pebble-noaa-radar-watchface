@@ -391,8 +391,8 @@ function pinSig(pin) {
 // Returns {puts, state}, the state mutated in place. It does not throw on a
 // malformed response, except on a field that is an object with a `toString`
 // key. It never sets `s`: only commitPin does, once an insert returns without
-// throwing, so a failed insert cannot poison the cache into skipping that pin
-// forever.
+// throwing and Timeline is allowed, so a failed or dropped insert cannot poison
+// the cache into skipping that pin forever.
 function planPins(features, state, nowSec, dayStartSec) {
   if (!state || typeof state !== 'object') state = {};
   // Same guard as buildPin's, for the same reason: nowSec drives the GC cutoff

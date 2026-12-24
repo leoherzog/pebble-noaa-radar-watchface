@@ -62,6 +62,7 @@ var WATCH_ROUND = null;
 
 var FALLBACK_LAT = 40.69;                     // Statue of Liberty
 var FALLBACK_LON = -74.04;
+var FALLBACK_LKEY = FALLBACK_LAT.toFixed(2) + ',' + FALLBACK_LON.toFixed(2);
 
 // "lat, lon" (comma or space separated) in decimal degrees -> {lat, lon},
 // or null. Must stay in sync with parseLoc() in custom-clay.js, which cannot
@@ -116,9 +117,9 @@ function timelineAlerts() {
 }
 
 // The parsed tl_pins map, the timeline's counterpart of tx_hash. It needs no
-// pendingHash-style companion only because insertTimelinePin is synchronous:
-// each commit lands before a duplicated heartbeat can plan again, and an
-// asynchronous delivery route would need that record back.
+// pendingHash-style companion only because plan, insert and commit share one
+// synchronous turn, after the Timeline query: each commit lands before a
+// duplicated heartbeat can plan again.
 var tlState = null;
 
 // Swallows a quota throw, as writeWx does: this cache shares localStorage with
@@ -131,10 +132,21 @@ function tlSaveState() {
 // Local pins through Pebble.insertTimelinePin() only, with no timeline web API
 // fallback: a runtime without it gets no pins.
 
+// Calls cb(true) when the Pebble app will keep an inserted pin, or when the
+// runtime cannot say (app before 1.17, the emulator). Query before planning,
+// never between an insert and its commit; see tlState.
+function timelineGranted(cb) {
+  var perms = Pebble.permissions;
+  if (!perms || typeof perms.query !== 'function') { cb(true); return; }
+  perms.query('Timeline').then(function (s) { cb(s === 'granted'); },
+                               function () { cb(true); });
+}
+
 // Pushes what the alert list implies, or with `features` null (a failed fetch)
-// renews multi-day pins from tl_pins. fetchAlerts calls it only with the
-// setting on and after done(), so it cannot stall or alter the weather message.
-function pushTimelinePins(features) {
+// renews multi-day pins from tl_pins. `granted` is timelineGranted's answer.
+// fetchAlerts calls it only with the setting on and after done(), so it cannot
+// stall or alter the weather message.
+function pushTimelinePins(features, granted) {
   var nowSec = Math.floor(Date.now() / 1000);
   // The local midnight a multi-day pin's start steps to, read
   // DAY_ROLL_SLACK_SEC ahead so a beat just short of midnight takes that day.
@@ -179,16 +191,19 @@ function pushTimelinePins(features) {
   // or undo a commit already made.
   plan.puts.forEach(function (p) {
     try {
+      // Inserted even when Timeline is not allowed: the insert, not the query,
+      // is what makes the Pebble app ask for it.
       Pebble.insertTimelinePin(p.pin);
-      // The insert reports nothing, so a commit means only "did not throw";
-      // never committing would re-insert every tracked pin forever.
-      timeline.commitPin(tlState, p.id, p.sig);
-      console.log('TL pin ' + p.id + ' pushed, ' + p.pin.time + ' +' +
-                  p.pin.duration + 'm');
+      // The insert reports nothing, and without Timeline the app drops the pin
+      // silently. Committing one it dropped would keep it from being sent again.
+      if (granted) timeline.commitPin(tlState, p.id, p.sig);
+      console.log('TL pin ' + p.id + (granted ? ' pushed, '
+                                             : ' dropped, Timeline not allowed, ') +
+                  p.pin.time + ' +' + p.pin.duration + 'm');
     } catch (e) { console.log('TL push failed: ' + e); }
   });
-  // Once, after the loop: a pin that threw has no commit, so the next
-  // heartbeat retries it.
+  // Once, after the loop: a pin that threw or was dropped has no commit, so the
+  // next heartbeat retries it.
   tlSaveState();
 }
 
@@ -351,9 +366,9 @@ function clearTxHash() {
 // Fill a watch that has no frame from the last composite we delivered, instead
 // of leaving it grey for the whole fetch -> blend -> transfer round trip that
 // the caller is about to start. The location fix runs before this, so its
-// latency (up to the 15 s getCurrentPosition timeout) is still grey. The real
-// pass runs behind this and either hashes equal (and is skipped) or
-// supersedes this frame.
+// latency (up to 10 s for an answer to the Location request, then the 15 s
+// getCurrentPosition timeout) is still grey. The real pass runs behind this and
+// either hashes equal (and is skipped) or supersedes this frame.
 //
 // Two rules keep it honest. It replays only a composite built for this bbox:
 // a move or a zoom change finds no match and the face stays grey rather than
@@ -548,7 +563,8 @@ function slotsFrom(src) {
   });
 }
 
-var lastLat = null;   // last rounded fix, for a units-change refetch
+var lastLat = null;   // last rounded fix, for a units-change refetch and a
+                      // location error
 var lastLon = null;
 
 // The [slot, font] messageKeys of the four lines, in display order.
@@ -992,6 +1008,9 @@ var WX_SEV = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1 };
 var WX_URG = { Immediate: 3, Expected: 2, Future: 1 };
 
 function fetchAlerts(lkey, cb) {
+  // The fallback is not the user's place, and the face never removes a pin.
+  // Read before the request: a Save can set ManualLoc while it is open.
+  var noPlace = lkey === FALLBACK_LKEY && !localStorage.getItem('ManualLoc');
   fetchJson(WX_BASE + '/alerts/active?point=' + lkey + '&status=actual',
             function (status, obj) {
     // Raw features, kept only for the timeline push. The persisted wx_alerts
@@ -1026,11 +1045,15 @@ function fetchAlerts(lkey, cb) {
     // Must run after cb(), fetchWeather's `done()` sentinel, so nothing here
     // can stall `pending` and cost the watch its AppMessage; the try/catch is
     // a second layer. The setting is re-read rather than threaded in because
-    // an alert slot also reaches this function with pins off.
-    if ((raw || renew) && timelineAlerts()) {
-      try { pushTimelinePins(raw); }
+    // an alert slot also reaches this function with pins off, and re-read in
+    // the callback because a Save can land during the query.
+    if (!raw && !renew) return;
+    if (noPlace) return;
+    timelineGranted(function (granted) {
+      if (!timelineAlerts()) return;
+      try { pushTimelinePins(raw, granted); }
       catch (e) { console.log('TL push failed: ' + e); }
-    }
+    });
   });
 }
 
@@ -1477,6 +1500,7 @@ function locationSuccess(rawLat, rawLon, needImage) {
   // the cached basemap must be refetched rather than blended with radar for a
   // different place. The key carries the image size so a phone paired to a
   // second watch cannot reuse a basemap rendered for the first one's display.
+  // lastPlace() reads lat and lon back out of it.
   var key = 'v3_' + IMG_W + 'x' + IMG_H + '_' +
             zoom + '_' + lat.toFixed(2) + '_' + lon.toFixed(2);
 
@@ -1623,9 +1647,16 @@ function radarStamp(mode) {
   return (mode === 0) ? 0 : Math.floor(Date.now() / 1000);
 }
 
+// The place the cached basemap shows, or null. Read from bm_key, not wx_lkey,
+// which is written even when every fetch fails.
+function lastPlace() {
+  return parseManualLoc((localStorage.getItem('bm_key') || '')
+                          .split('_').slice(3).join(','));
+}
+
 function getLocation(needImage) {
-  // A manual location bypasses geolocation entirely: no permission prompt,
-  // and it keeps working when the phone's location services are off. It flows
+  // A manual location bypasses geolocation entirely, so it works without the
+  // Location permission and with the phone's location services off. It flows
   // through the same locationSuccess as a GPS fix, so the map, the weather,
   // and the watch's Lat/Long slot all follow it with no further plumbing.
   var m = parseManualLoc(localStorage.getItem('ManualLoc'));   // '' or absent = GPS
@@ -1637,9 +1668,17 @@ function getLocation(needImage) {
     function (pos) {
       locationSuccess(pos.coords.latitude, pos.coords.longitude, needImage);
     },
+    // Also the path while the Pebble app has not been allowed Location, so stay
+    // on the last place rather than jump to the fallback. The session's place
+    // comes first: a manual place saved during the wait is newer than bm_key.
+    // err can be undefined.
     function (err) {
-      console.log('Location error, using fallback: ' + err);
-      locationSuccess(FALLBACK_LAT, FALLBACK_LON, needImage);
+      var p = (lastLat !== null) ? { lat: lastLat, lon: lastLon }
+                                 : lastPlace() ||
+                                   { lat: FALLBACK_LAT, lon: FALLBACK_LON };
+      console.log('Location error, using ' + p.lat + ',' + p.lon + ': ' +
+                  ((err && err.message) || err));
+      locationSuccess(p.lat, p.lon, needImage);
     },
     { timeout: 15000, maximumAge: 600000 }
   );
