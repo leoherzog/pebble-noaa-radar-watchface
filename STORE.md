@@ -143,7 +143,8 @@ uv run --with pillow --with resvg-py python screenshots/tools/banner.py
 
 ## Release notes — v1.2.2
 
-A maintenance release, built with the current Pebble SDK. Nothing changes in how the face looks or works.
+- **Built with the current Pebble SDK** — a maintenance release; nothing changes in how the face looks or works
+- **Newer firmware on Pebble Time 2 and Pebble Round 2** — needs PebbleOS 4.44.3 or newer on those two watches. Pebble Time, Time Steel, and Time Round are not affected
 
 ## Release notes — v1.2.1
 
