@@ -139,6 +139,13 @@ static time_t s_wx_exp, s_wx_exp2;        // per-slot alert expiry
 static time_t s_wx_sunrise, s_wx_sunset;
 static time_t s_wx_gold1, s_wx_gold2;     // golden hour span, start and end
 
+// ---- Pebble Complications 1-5 (slots 32-36) --------------------------------
+// Finished strings from pkjs, stale by the same rule as weather. CX_TIME is
+// re-sent on every heartbeat.
+#define NUM_CX 5
+static char   s_cx[NUM_CX][32];
+static time_t s_cx_time;
+
 // Display order. The historical wire names are mapped to it only in
 // inbox_received_callback()'s key tables.
 static uint8_t slot_kind(int i) {
@@ -283,14 +290,20 @@ static void place_slot(int i, uint8_t f) {
 
 // ==== Text slots ============================================================
 
-// "--" when there is no data or the payload is older than WX_MAX_AGE. Takes
-// `now`, like fmt_alert, so the alert cascade tests both against one instant.
-static void fmt_wx(char *buf, size_t size, const char *src, time_t now) {
-  if (!s_wx_time || now - s_wx_time > WX_MAX_AGE || src[0] == '\0') {
+// "--" when there is no data or `stamp` is older than WX_MAX_AGE.
+static void fmt_fresh(char *buf, size_t size, const char *src,
+                      time_t stamp, time_t now) {
+  if (!stamp || now - stamp > WX_MAX_AGE || src[0] == '\0') {
     snprintf(buf, size, "--");
   } else {
     snprintf(buf, size, "%s", src);
   }
+}
+
+// Takes `now`, like fmt_alert, so the alert cascade tests both against one
+// instant.
+static void fmt_wx(char *buf, size_t size, const char *src, time_t now) {
+  fmt_fresh(buf, size, src, s_wx_time, now);
 }
 
 // Empty when there is no alert or it has expired, so a lapsed warning clears
@@ -522,6 +535,9 @@ static void format_slot(uint8_t kind, bool super, char *buf, size_t size) {
       break;
     case 30:  // Golden Hour
       fmt_span(buf, size, s_wx_gold1, s_wx_gold2, now);
+      break;
+    case 32: case 33: case 34: case 35: case 36:  // Pebble Complication 1-5
+      fmt_fresh(buf, size, s_cx[kind - 32], s_cx_time, now);
       break;
     default:  // None
       buf[0] = '\0';
@@ -841,7 +857,7 @@ static bool load_image(void) {
 
 // ==== AppMessage ============================================================
 
-// Copy one weather cstring into its buffer, NUL-terminating explicitly.
+// Copy one cstring into its buffer, NUL-terminating explicitly.
 static void wx_copy(DictionaryIterator *iter, uint32_t key,
                     char *dst, size_t size) {
   Tuple *t = dict_find(iter, key);
@@ -1106,6 +1122,20 @@ static void inbox_received_callback(DictionaryIterator *iter, void *ctx) {
     s_wx_gold1   = tuple_time(iter, MESSAGE_KEY_WX_GOLD1);
     s_wx_gold2   = tuple_time(iter, MESSAGE_KEY_WX_GOLD2);
     s_wx_time = (time_t)wx_time_t->value->uint32;
+    update_slots();
+  }
+
+  // ---- Complications block -----------------------------------------------
+  Tuple *cx_time_t = dict_find(iter, MESSAGE_KEY_CX_TIME);
+  if (cx_time_t) {
+    const uint32_t CX_KEYS[NUM_CX] = {
+      MESSAGE_KEY_CX1, MESSAGE_KEY_CX2, MESSAGE_KEY_CX3,
+      MESSAGE_KEY_CX4, MESSAGE_KEY_CX5
+    };
+    for (int i = 0; i < NUM_CX; i++) {
+      wx_copy(iter, CX_KEYS[i], s_cx[i], sizeof(s_cx[i]));
+    }
+    s_cx_time = (time_t)cx_time_t->value->uint32;
     update_slots();
   }
 

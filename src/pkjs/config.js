@@ -36,6 +36,11 @@ var SLOT_OPTIONS = [
   { "label": "Alerts, else High / Low","value": "20" },
   { "label": "Alerts, else Conditions","value": "21" },
   { "label": "Alerts, else Upcoming, else Conditions", "value": "31" },
+  { "label": "Pebble Complication 1",  "value": "32" },
+  { "label": "Pebble Complication 2",  "value": "33" },
+  { "label": "Pebble Complication 3",  "value": "34" },
+  { "label": "Pebble Complication 4",  "value": "35" },
+  { "label": "Pebble Complication 5",  "value": "36" },
   { "label": "None",           "value": "4" }
 ];
 
@@ -206,6 +211,12 @@ module.exports = [
       line("Top Line 2",    "TopSlot",      "0", "TopFont",      "4"),
       line("Bottom Line 1", "BottomSlot",   "1", "BottomFont",   "3"),
       line("Bottom Line 2", "BottomSlot2",  "4", "BottomFont2",  "2", "1"),
+      [
+        {
+          "type": "text",
+          "defaultValue": "Pebble Complications 1 to 5 are the readings you pick in the Pebble app under Settings → Plugins → Complications. The app may ask before the face can read one."
+        }
+      ],
       // The outline is an 8-direction halo the watch paints under the glyphs
       // so text stays readable over busy map areas. Both are plain pickers;
       // matching the two colors renders as slightly bolded solid text.
@@ -238,14 +249,15 @@ module.exports = [
         "type": "heading",
         "defaultValue": "Weather"
       },
-      // One setting drives every unit, because a user who asks for Celsius
-      // wants km/h and millibars too.
+      // One setting drives every unit. Value 2 follows the Pebble app, which
+      // can mix them; on an app that does not say, it reads as Imperial.
       {
         "type": "select",
         "messageKey": "WxUnits",
         "label": "Units",
-        "defaultValue": "0",
+        "defaultValue": "2",
         "options": [
+          { "label": "Same as Pebble app",         "value": "2" },
           { "label": "Imperial (°F, mph, inHg)",   "value": "0" },
           { "label": "Metric (°C, km/h, mb)",      "value": "1" }
         ]

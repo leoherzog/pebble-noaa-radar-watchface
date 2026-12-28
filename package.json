@@ -1,7 +1,7 @@
 {
   "name": "noaa-us-weather-radar",
   "author": "Leo Herzog",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "keywords": [
     "pebble-app"
   ],
@@ -62,11 +62,36 @@
         "required": false
       },
       {
+        "name": "Calendar",
+        "reason": "To show your next event, if a line shows a complication that uses it",
+        "required": false
+      },
+      {
         "name": "Health",
         "reason": "To show steps, sleep, heart rate and more, if you pick them",
         "required": false
       }
     ],
+    "plugin": {
+      "description": "Weather alerts from the US National Weather Service for your weather locations, most serious first.",
+      "script": "src/pkjs/alerts.js",
+      "sources": [
+        {
+          "category": "weather",
+          "items": ["alert"],
+          "properties": {
+            "name": ["shortText", "longText"],
+            "severity": ["shortText", "longText"],
+            "location": ["shortText", "longText"],
+            "starts_at": ["timestamp"],
+            "ends_at": ["timestamp"]
+          },
+          "supportsMultiple": true,
+          "callerPermissions": ["Location"],
+          "suggestedRefreshIntervalSec": 300
+        }
+      ]
+    },
     "messageKeys": [
       "IMG_TOTAL",
       "IMG_OFFSET",
@@ -102,6 +127,12 @@
       "WX_EXP",
       "WX_EXP2",
       "WX_TIME",
+      "CX1",
+      "CX2",
+      "CX3",
+      "CX4",
+      "CX5",
+      "CX_TIME",
       "TextColor",
       "OutlineColor",
       "RefreshInterval",

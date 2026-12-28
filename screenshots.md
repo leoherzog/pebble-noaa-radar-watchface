@@ -188,7 +188,7 @@ own text. Write only what the tile's slots read:
   future `on` makes the alert upcoming: Active Alerts leaves it out, and
   Alerts + Upcoming shows it with its lead time, `Flood Watch in 3h`, when it
   ranks first. `null` means no onset or no expiry.
-- **`sv` and `ur` rank the alerts** as `WX_SEV` and `WX_URG` do in `index.js`,
+- **`sv` and `ur` rank the alerts** as `SEVERITY` and `URGENCY` do in `alerts.js`,
   and a line shows the top one's name, with `+n` for the rest. `ur` is
   Immediate, Expected or Future, and defaults to Expected.
 - **`"alerts": []` pins no alert**, which is how tile 04's

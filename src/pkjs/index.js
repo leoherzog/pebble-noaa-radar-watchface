@@ -23,6 +23,11 @@ var composite = require('./composite');
 // exercise it offline. Webpack bundles only this file's require graph, so a
 // src/pkjs/*.js not required here compiles to nothing.
 var timeline = require('./timeline');
+// The alert request, its parsing and its ranking, shared with the plugin that
+// serves alerts to other apps: package.json names the same file as its script.
+var alerts = require('./alerts');
+// The Pebble app's complications as slot text. Pure, like composite.
+var complications = require('./complications');
 // Sunrise/sunset/golden-hour math for the sun slots. Pinned to 1.x (^1.9.0):
 // 2.x's CommonJS build is ES6 (const, destructuring), which the legacy pkjs
 // runtime cannot parse. Everything else in this file is ES5 for the same
@@ -82,7 +87,7 @@ function parseManualLoc(s) {
 // change. Each must equal its item's defaultValue in config.js. Each name is
 // both a Clay messageKey and a localStorage key: renaming one, or renumbering
 // its values, changes every saved choice.
-var SETTING_DEFAULTS = { Zoom: 1, RadarMode: 1, WxUnits: 0, TimelineAlerts: 1 };
+var SETTING_DEFAULTS = { Zoom: 1, RadarMode: 1, WxUnits: 2, TimelineAlerts: 1 };
 
 // A bounded-enum setting from localStorage, with the default branched
 // explicitly rather than clamped into: the keys are null until the first Save,
@@ -626,9 +631,8 @@ function budgetTable(i) {
   return (i === 0 || i === 3) ? WATCH_ROUND.outer : WATCH_ROUND.inner;
 }
 
-// The budget is per string, not per slot code: the fallback slots (20, 21,
-// 31) display strings other slots also show, so each string takes the
-// minimum budget among every line that could display it.
+// The char budget for a string that the slots in `codes` display: the minimum
+// among every line that could show it.
 //
 // When any line displaying the string uses an auto font (codes 5-9 and 11),
 // target the smallest Extra Small budget among those lines instead, so the
@@ -636,8 +640,7 @@ function budgetTable(i) {
 // would make the string always fit at the ceiling, so the shrink would never
 // fire. The 31-char cap still applies: both minimums start there, and
 // capBytes backs it up.
-function budgetFor(str) {
-  var codes = slotsShowing(str);
+function budgetForSlots(codes) {
   var best = 31;
   var autoBest = 31;
   var anyAuto = false;
@@ -654,6 +657,12 @@ function budgetFor(str) {
     if (table[f] < best) best = table[f];
   });
   return anyAuto ? autoBest : best;
+}
+
+// A WX_* string's budget. Per string, not per slot code: the fallback slots
+// (20, 21, 31) display strings other slots also show.
+function budgetFor(str) {
+  return budgetForSlots(slotsShowing(str));
 }
 
 // Stage-2 word-level abbreviation, applied token-wise (multi-word entries
@@ -732,19 +741,43 @@ function capBytes(s) {
   return s;
 }
 
+// What each value of WxUnits asks for, by the property names and unit strings
+// of the Pebble app's preferences/units. Value 2, "Same as Pebble app", has no
+// row: it reads app_units, the app's last answer, and falls back to Imperial.
+var UNIT_SETS = [
+  { temperature: '°F', wind_speed: 'mph',  pressure: 'inHg' },
+  { temperature: '°C', wind_speed: 'km/h', pressure: 'mb' }
+];
+
+// Per unit: API units (km/h, Pa) in one of it, its label, and its decimals.
+var WIND_UNITS = {
+  'mph':   { per: 1.609344, label: ' mph' },
+  'km/h':  { per: 1,        label: ' km/h' },
+  'm/s':   { per: 3.6,      label: ' m/s' },
+  'knots': { per: 1.852,    label: ' kt' }
+};
+// inHg keeps two decimals, because its useful digits are the last two.
+var PRES_UNITS = {
+  'inHg': { per: 3386.389, label: ' in',  dp: 2 },
+  'mb':   { per: 100,      label: ' mb',  dp: 0 },
+  'hPa':  { per: 100,      label: ' hPa', dp: 0 }
+};
+
+// The unit to show `quantity` in, looked up per quantity: the app can pair °C
+// with mph.
+function wxUnit(quantity) {
+  var set = UNIT_SETS[numSetting('WxUnits', 0, 2)] || readWx('app_units') || {};
+  return set[quantity] || UNIT_SETS[0][quantity];
+}
+
 // Temperatures render as integers with a degree sign, no unit letter. The
 // observation arrives in degC; forecast periods arrive in degF.
-//
-// One setting drives every unit on the face: a user who asked for Celsius
-// wants km/h and millibars with it.
-function wxMetric() { return numSetting('WxUnits', 0, 1) === 1; }
-
 function fmtTempFromC(c) {
-  return String(Math.round(wxMetric() ? c : c * 9 / 5 + 32)) + '°';
+  return String(Math.round(wxUnit('temperature') === '°C' ? c : c * 9 / 5 + 32)) + '°';
 }
 
 function fmtTempFromF(f) {
-  return String(Math.round(wxMetric() ? (f - 32) * 5 / 9 : f)) + '°';
+  return String(Math.round(wxUnit('temperature') === '°C' ? (f - 32) * 5 / 9 : f)) + '°';
 }
 
 // A finite number, or null. NWS reports a missing measurement as an explicit
@@ -800,9 +833,6 @@ function dropWxCaches() {
   localStorage.removeItem('wx_alerts');
 }
 
-// An NWS date string to epoch seconds, 0 when absent or unparsable.
-var parseEpoch = timeline.parseEpochSec;
-
 // Shared JSON fetch. Read responseText, not response: the pkjs bridge yields
 // a usable ArrayBuffer only on the first read of .response (see fetchPng);
 // responseText has no such hazard. A JSON.parse failure is caught here, per
@@ -812,11 +842,9 @@ function fetchJson(url, cb) {
   xhr.open('GET', url);
   xhr.timeout = 20000;
   xhr.setRequestHeader('Accept', 'application/geo+json');
-  // api.weather.gov 403s an empty User-Agent. The pkjs runtime already sends
-  // one and some runtimes ignore this call, so it is only a backstop.
-  try {
-    xhr.setRequestHeader('User-Agent', 'pebble-noaa-radar/1.0 (github.com/leoherzog)');
-  } catch (e) {}
+  // The pkjs runtime already sends one and some runtimes ignore this call, so
+  // it is only a backstop.
+  try { xhr.setRequestHeader('User-Agent', alerts.USER_AGENT); } catch (e) {}
   xhr.onload = function () {
     var obj = null;
     if (xhr.responseText) {
@@ -1004,15 +1032,11 @@ function fetchFcst(url, cb) {
 
 // Alerts: one response, two filters (active already includes future onsets).
 // Refetched every heartbeat: max-age=5, and this is the time-critical one.
-var WX_SEV = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1 };
-var WX_URG = { Immediate: 3, Expected: 2, Future: 1 };
-
 function fetchAlerts(lkey, cb) {
   // The fallback is not the user's place, and the face never removes a pin.
   // Read before the request: a Save can set ManualLoc while it is open.
   var noPlace = lkey === FALLBACK_LKEY && !localStorage.getItem('ManualLoc');
-  fetchJson(WX_BASE + '/alerts/active?point=' + lkey + '&status=actual',
-            function (status, obj) {
+  fetchJson(alerts.alertsUrl(lkey), function (status, obj) {
     // Raw features, kept only for the timeline push. The persisted wx_alerts
     // blob keeps its five-field shape and no pin is ever built from it, so a
     // cached entry can never produce a malformed pin, and multi-KB NWS
@@ -1021,20 +1045,10 @@ function fetchAlerts(lkey, cb) {
     // Set only by a failed fetch, which still has to step multi-day pins.
     var renew = false;
     if (status === 200 && obj && obj.features) {
-      var feats = obj.features.map(function (ft) {
-        var p = ft.properties || {};
-        return {
-          e:  p.event || '',
-          sv: WX_SEV[p.severity] || 0,
-          ur: WX_URG[p.urgency] || 0,
-          on: parseEpoch(p.onset),
-          ex: parseEpoch(p.expires) || parseEpoch(p.ends)
-        };
-      });
-      writeWx('wx_alerts', { t: Date.now(), f: feats });
+      writeWx('wx_alerts', { t: Date.now(),
+                             f: obj.features.map(alerts.fromFeature) });
       raw = obj.features;
-    } else if (status === 400 && obj &&
-               JSON.stringify(obj).indexOf('out of bounds') >= 0) {
+    } else if (alerts.outOfBounds(status, obj)) {
       // Not a renewal: out of bounds is an answer, not a failed fetch.
       markNoCoverage(lkey);
     } else {
@@ -1055,14 +1069,6 @@ function fetchAlerts(lkey, cb) {
       catch (e) { console.log('TL push failed: ' + e); }
     });
   });
-}
-
-// Ranking key (first difference wins): severity, urgency, earliest onset.
-// Picks the alert whose title shows.
-function alertRank(a, b) {
-  if (a.sv !== b.sv) return b.sv - a.sv;
-  if (a.ur !== b.ur) return b.ur - a.ur;
-  return (a.on || 0) - (b.on || 0);
 }
 
 // Each alert string's expiry is the minimum expires across the alerts it
@@ -1099,7 +1105,7 @@ function fmtLead(dtSec) {
 }
 
 function buildAlertStrings(feats, nowSec) {
-  var all = feats.slice().sort(alertRank);
+  var all = feats.slice().sort(alerts.rank);   // the first one's title shows
   // Active = onset <= now; a null onset is treated as "in effect".
   var active = all.filter(function (f) { return !f.on || f.on <= nowSec; });
 
@@ -1282,25 +1288,22 @@ function assembleWx(lat, lon) {
       // km/h from the API either way. NWS codes windGust only when the peak
       // runs 10 kt (~18.5 km/h) above the mean, so the 8 km/h margin below
       // only matters for a non-METAR source.
-      var metric = wxMetric();
-      var spd = Math.round(metric ? obs.ws : obs.ws / 1.609344);
-      var unit = metric ? ' km/h' : ' mph';
+      var wu = WIND_UNITS[wxUnit('wind_speed')] || WIND_UNITS.mph;
+      var spd = Math.round(obs.ws / wu.per);
       var dir = isNum(obs.wd) ? compass(obs.wd) + ' ' : '';
       var gust = '';
       if (isNum(obs.wg) && obs.wg >= obs.ws + 8) {
-        gust = ' G' + Math.round(metric ? obs.wg : obs.wg / 1.609344);
+        gust = ' G' + Math.round(obs.wg / wu.per);
       }
       // Calm is its own word, not '0 mph', but only when nothing gusted.
       pl['WX_WIND'] = (spd === 0 && !gust) ? 'Calm'
-        : pickWx([dir + spd + unit + gust, dir + spd + unit, dir + spd],
+        : pickWx([dir + spd + wu.label + gust, dir + spd + wu.label, dir + spd],
                  budgetFor('wind'));
     }
     if (isNum(obs.pr)) {
-      // Pascals from the API. inHg keeps two decimals (the useful digits are
-      // the last two); millibars are whole numbers.
-      var pres = wxMetric() ? String(Math.round(obs.pr / 100)) + ' mb'
-                            : (obs.pr / 3386.389).toFixed(2) + ' in';
-      pl['WX_PRES'] = pickWx([pres, pres.split(' ')[0]], budgetFor('pres'));
+      var pu = PRES_UNITS[wxUnit('pressure')] || PRES_UNITS.inHg;
+      var pres = (obs.pr / pu.per).toFixed(pu.dp);
+      pl['WX_PRES'] = pickWx([pres + pu.label, pres], budgetFor('pres'));
     }
     if (!tOldest || obs.t < tOldest) tOldest = obs.t;
   }
@@ -1470,6 +1473,191 @@ function fetchWeather(lat, lon) {
     });
   }
   done();   // release the sentinel
+}
+
+// ---------------------------------------------------------------------------
+// The Pebble app's own readings: its units (WxUnits 2) and the complications
+// the user picks there (slots 32-36), read with Pebble.subscribeToSource. A
+// runtime without it (app before 1.16, Rebble) leaves the units on Imperial
+// and the complication lines on '--'.
+// ---------------------------------------------------------------------------
+
+// Slot codes of Pebble Complication 1-5. Kept out of WX_SLOT_STRINGS, or
+// wxNeeded() would hold and the watch be sent weather nobody asked for.
+var CX_SLOTS = [32, 33, 34, 35, 36];
+var CX_SETTLE_MS = 1000;      // lets sources that answer together share a message
+var CX_GAP_MS = 15000;        // the least time between two change-driven messages
+var CX_MAX_AGE_MS = 3 * 3600 * 1000;   // the watch's own WX_MAX_AGE
+
+var cxPicks = null;           // feed of preferences/complications
+var cxFeeds = {};             // "category/item" -> feed of a picked source
+var cxTimer = null;           // a change-driven send is scheduled
+var cxItem = null;            // the last message, replaced while still queued
+var cxSent = '';              // the strings it carried
+var cxSentAt = 0;
+
+// Subscribes to a source. The feed holds its last `instances`, null before the
+// first answer; every answer and error calls onChange.
+function openFeed(req, onChange) {
+  var feed = { req: JSON.stringify(req), instances: null, err: null,
+               failedAt: 0, sub: null };
+  feed.open = function () {
+    feed.close();
+    try {
+      feed.sub = Pebble.subscribeToSource({
+        category: req.category, item: req.item,
+        properties: req.properties, limit: req.limit,
+        onData: function (env) {
+          feed.err = null;
+          feed.failedAt = 0;
+          feed.instances = (env && env.instances) || [];
+          onChange();
+        },
+        onError: function (e) {
+          var code = (e && e.code) || 'UNKNOWN';
+          // Once per run of failures: a polled plugin repeats itself.
+          if (feed.err !== code) {
+            console.log('CX ' + req.category + '/' + req.item + ': ' + code +
+                        ' ' + ((e && e.message) || ''));
+          }
+          feed.err = code;
+          if (!feed.failedAt) feed.failedAt = Date.now();
+          // A refusal takes the reading off the watch at once. Any other error
+          // keeps it until CX_MAX_AGE_MS, since the next update may succeed.
+          if (code === 'PERMISSION_DENIED') feed.instances = null;
+          onChange();
+        }
+      });
+    } catch (e) { console.log('CX subscribe failed: ' + e); }
+  };
+  feed.close = function () {
+    if (feed.sub) feed.sub.unsubscribe();
+    feed.sub = null;
+  };
+  feed.open();
+  return feed;
+}
+
+// The heartbeat's upkeep of one feed. An update or a removal of the plugin
+// behind it ends the subscription with one of these two errors. A refusal is
+// left alone: the app answers it by itself once the user allows it.
+function tendFeed(feed) {
+  if (feed.failedAt && Date.now() - feed.failedAt > CX_MAX_AGE_MS) {
+    feed.instances = null;
+  }
+  if (feed.err === 'PLUGIN_UNAVAILABLE' || feed.err === 'UNKNOWN') feed.open();
+}
+
+// The complications (0-4) that a configured line shows.
+function cxShown() {
+  var lines = wxLines();
+  return [0, 1, 2, 3, 4].filter(function (n) {
+    return lines.some(function (l) { return l[0] === CX_SLOTS[n]; });
+  });
+}
+
+// Subscribes to the picks, which need no permission and name the settings
+// page's options, and to exactly the sources the configured lines need. Reading
+// a source is what makes the Pebble app ask for its permission, so a
+// complication that no line shows is never read.
+function syncComplications() {
+  if (typeof Pebble.subscribeToSource !== 'function') return;
+  var shown = cxShown();
+  if (!shown.length) cxSent = '';
+  if (!cxPicks) {
+    cxPicks = openFeed({ category: 'preferences', item: 'complications' },
+                       function () { syncComplications(); openPending(); });
+  }
+  var want = complications.sourcesFor(cxPicks && cxPicks.instances, shown);
+  var k;
+  for (k in cxFeeds) {
+    if (!want[k] || cxFeeds[k].req !== JSON.stringify(want[k])) {
+      cxFeeds[k].close();
+      delete cxFeeds[k];
+    }
+  }
+  for (k in want) {
+    if (!cxFeeds[k]) cxFeeds[k] = openFeed(want[k], complicationsChanged);
+  }
+  complicationsChanged();
+}
+
+// Complication n's text, '' (which the watch renders as '--') when there is no
+// pick, no reading, or only an image.
+function complicationText(n) {
+  var pick = complications.pickAt(cxPicks && cxPicks.instances, n);
+  if (!pick) return '';
+  var feed = cxFeeds[complications.keyOf(pick)];
+  var inst = feed && feed.instances && feed.instances[pick.index];
+  return complications.readingText(
+    inst && inst.properties && inst.properties[pick.property],
+    budgetForSlots([CX_SLOTS[n]]),
+    { nowSec: Math.floor(Date.now() / 1000),
+      h24: (readWx('app_units') || {}).clock === '24h',
+      // Weather words only: abbreviating a calendar entry would garble it.
+      abbrev: pick.category === 'weather' ? abbrevWx : null });
+}
+
+// Sends the complication strings when they differ from the last ones sent, or
+// always when `restamp`. CX_TIME is now, not a fetch time: an open subscription
+// reports only changes, so silence means the reading still holds.
+function sendComplications(restamp) {
+  var shown = cxShown();
+  if (!shown.length || !cxPicks) return;
+  var pl = {};
+  CX_SLOTS.forEach(function (code, n) {
+    pl['CX' + (n + 1)] = shown.indexOf(n) >= 0 ? capBytes(complicationText(n)) : '';
+  });
+  var strings = JSON.stringify(pl);
+  if (!restamp && strings === cxSent) return;
+  cxSent = strings;
+  cxSentAt = Date.now();
+  pl['CX_TIME'] = Math.floor(cxSentAt / 1000);
+  // A message still waiting behind an image is stale; replace it in place.
+  if (cxItem && queue.indexOf(cxItem) >= 0) { cxItem.dict = pl; return; }
+  cxItem = { kind: 'msg', dict: pl };
+  enqueue(cxItem);
+}
+
+function complicationsChanged() {
+  if (cxTimer !== null || !cxShown().length) return;
+  var wait = cxSentAt + CX_GAP_MS - Date.now();
+  // The upper bound covers a clock that moved back.
+  wait = Math.max(CX_SETTLE_MS, Math.min(CX_GAP_MS, wait));
+  cxTimer = setTimeout(function () {
+    cxTimer = null;
+    sendComplications(false);
+  }, wait);
+}
+
+// Rides the watch's heartbeat: the restamp keeps the watch's 3-hour '--' guard
+// from blanking a reading that simply has not changed.
+function complicationsBeat() {
+  if (!cxPicks) return;
+  tendFeed(cxPicks);
+  for (var k in cxFeeds) tendFeed(cxFeeds[k]);
+  sendComplications(true);
+}
+
+// Keeps the app's units in app_units, where the first weather pass of the next
+// launch finds them before the app has answered.
+function watchAppUnits() {
+  if (typeof Pebble.subscribeToSource !== 'function') return;
+  var feed = openFeed({ category: 'preferences', item: 'units' }, function () {
+    var p = feed.instances && feed.instances[0] && feed.instances[0].properties;
+    if (!p) return;
+    var units = {};
+    ['temperature', 'wind_speed', 'pressure', 'clock'].forEach(function (k) {
+      units[k] = complications.textOf(p[k]);
+    });
+    if (JSON.stringify(units) === localStorage.getItem('app_units')) return;
+    writeWx('app_units', units);
+    // The caches hold API units, so this re-renders them without refetching.
+    if (numSetting('WxUnits', 0, 2) === 2 && wxNeeded() && lastLat !== null) {
+      fetchWeather(lastLat, lastLon);
+    }
+    complicationsChanged();   // the clock format may have changed
+  });
 }
 
 function locationSuccess(rawLat, rawLon, needImage) {
@@ -1692,13 +1880,12 @@ function getLocation(needImage) {
 // main.c). REQUEST_FONTS asks for them, the watch answers with the four font
 // keys, and the answer goes into Clay's store, which the settings page reads.
 var FONT_KEYS = LINE_KEYS.map(function (k) { return k[1]; });
-// How long a settings page waits for that answer. The Pebble app gives
-// openURL 10 s from showConfiguration.
-var SIZE_WAIT_MS = 3000;
-// True once the watch has answered this session, or one page has opened
-// without an answer. Later opens never wait.
-var sizesSettled = false;
-// showConfiguration events waiting on the answer. Each gets its own openURL:
+// How long a settings page waits for that answer and for the complication
+// picks. The Pebble app gives openURL 10 s from showConfiguration.
+var OPEN_WAIT_MS = 3000;
+var sizesAnswered = false;    // the watch has answered this session
+var waitOver = false;         // one page waited in vain; later ones never wait
+// showConfiguration events waiting on an answer. Each gets its own openURL:
 // the Pebble app holds every request open until a URL arrives for it.
 var pendingOpens = 0;
 
@@ -1706,15 +1893,33 @@ function requestFonts() {
   enqueue({ kind: 'msg', dict: { 'REQUEST_FONTS': 1 } });
 }
 
-function openConfig() {
-  Pebble.openURL(clay.generateUrl());
+// Names each Pebble Complication option after the user's pick, in Clay's own
+// copy of the config, which every page is built from.
+function labelComplications(items) {
+  items.forEach(function (it) {
+    if (it.items) labelComplications(it.items);
+    if (!LINE_KEYS.some(function (k) { return k[0] === it.messageKey; })) return;
+    it.options.forEach(function (o) {
+      var n = CX_SLOTS.indexOf(Number(o.value));
+      if (n >= 0) o.label = complications.optionLabel(cxPicks && cxPicks.instances, n);
+    });
+  });
 }
 
-function settleSizes() {
-  sizesSettled = true;
+// True when a page built now would show the watch's sizes, which cfg2 makes
+// moot, and the current picks, which an error makes unavailable.
+function pageReady() {
+  return waitOver || ((sizesAnswered || !!localStorage.getItem('cfg2')) &&
+                      (!cxPicks || !!cxPicks.instances || !!cxPicks.err));
+}
+
+// Opens a page for every waiting request, once it is ready.
+function openPending() {
+  if (!pendingOpens || !pageReady()) return;
   var n = pendingOpens;
   pendingOpens = 0;
-  while (n-- > 0) openConfig();
+  labelComplications(clay.config);
+  while (n-- > 0) Pebble.openURL(clay.generateUrl());
 }
 
 // The watch's answer. cfg2 means a Save has happened and the phone owns the
@@ -1736,7 +1941,8 @@ function onWatchFonts(p) {
       console.log('Watch sizes not stored: ' + e);
     }
   }
-  settleSizes();
+  sizesAnswered = true;
+  openPending();
 }
 
 // ---------------------------------------------------------------------------
@@ -1744,22 +1950,20 @@ function onWatchFonts(p) {
 // ---------------------------------------------------------------------------
 
 Pebble.addEventListener('showConfiguration', function () {
-  if (sizesSettled || localStorage.getItem('cfg2')) {
-    openConfig();
-    return;
-  }
+  pendingOpens++;
+  openPending();
   // The Pebble app can fire this straight after 'ready', before the watch has
   // answered, and a page built now would save default sizes over a face that
   // started larger. Ask again, in case the first request was lost.
-  pendingOpens++;
-  if (pendingOpens > 1) return;   // the first request's query and timer serve it
+  if (pendingOpens !== 1) return;   // opened, or the first request's timer serves it
   // Armed before the query, so a send that throws cannot cost the page.
   setTimeout(function () {
-    if (sizesSettled) return;
-    console.log('Watch sizes not received, opening settings without them');
-    settleSizes();
-  }, SIZE_WAIT_MS);
-  requestFonts();
+    if (!pendingOpens) return;
+    console.log('No answer in time, opening settings without it');
+    waitOver = true;
+    openPending();
+  }, OPEN_WAIT_MS);
+  if (!sizesAnswered && !localStorage.getItem('cfg2')) requestFonts();
 });
 
 Pebble.addEventListener('webviewclosed', function (e) {
@@ -1833,6 +2037,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   // Never rename the key: every install's saved config lives under it.
   localStorage.setItem('cfg2', JSON.stringify(s));
   enqueue({ kind: 'msg', dict: s });
+  syncComplications();
   if (zoomChanged || locChanged || radarChanged) {
     // The blend happens here, so a radar mode change, Disabled included,
     // needs a fresh composite even where the bbox did not move.
@@ -1894,6 +2099,8 @@ Pebble.addEventListener('ready', function () {
   // The phone cannot tell whether the relaunched watch restored a persisted
   // frame (emery/gabbro only), so it treats the watch as frameless.
   getLocation(true);
+  watchAppUnits();
+  syncComplications();
 });
 
 Pebble.addEventListener('appmessage', function (e) {
@@ -1902,6 +2109,7 @@ Pebble.addEventListener('appmessage', function (e) {
   // 2 = "I need a frame" -> forget the committed transfer cache and replay.
   if (e.payload['REQUEST_IMAGES']) {
     getLocation(e.payload['REQUEST_IMAGES'] === 2);
+    complicationsBeat();
   }
   // The watch's answer to REQUEST_FONTS carries all four font keys.
   if (e.payload['TopFont'] !== undefined) {

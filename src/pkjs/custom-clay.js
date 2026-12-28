@@ -15,6 +15,14 @@ module.exports = function () {
     });
   }
 
+  // A long option, such as a named complication, wraps beside its line's name
+  // instead of squeezing it.
+  var style = document.createElement('style');
+  style.textContent =
+    '.component-select .label { flex: none; margin-right: 1em; }' +
+    '.component-select .value { text-align: right; }';
+  document.body.appendChild(style);
+
   // Must stay in sync with parseManualLoc() in index.js, which cannot be
   // shared for the toString() reason above. Accepts "lat, lon" or "lat lon"
   // in decimal degrees and checks the ranges.

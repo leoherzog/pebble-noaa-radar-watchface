@@ -9,6 +9,8 @@
  * ships alongside index.js to the same legacy pkjs runtime.
  */
 
+var parseEpochSec = require('./alerts').parseEpochSec;
+
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -92,13 +94,6 @@ function strHash(s) {
     h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
   }
   return ('0000000' + h.toString(16)).slice(-8);
-}
-
-// Epoch seconds of a date string, or 0 when it is absent or does not parse.
-function parseEpochSec(s) {
-  if (!s) return 0;
-  var ms = Date.parse(s);
-  return isNaN(ms) ? 0 : Math.floor(ms / 1000);
 }
 
 // A clock this module can actually work from. The typeof is not redundant:
@@ -570,7 +565,6 @@ function commitPin(state, id, sig) {
 
 module.exports = {
   DAY_ROLL_SLACK_SEC: DAY_ROLL_SLACK_SEC,
-  parseEpochSec:      parseEpochSec,
   isSevere:           isSevere,
   pinIdFor:           pinIdFor,
   buildPin:           buildPin,

@@ -47,10 +47,12 @@ over Bluetooth. The watch just draws it.
 - Four configurable text lines: time, date, weekday, steps, distance, calories, sleep, heart rate, battery, Bluetooth, radar age, lat/long and more, each with its own size from Extra Small up to Super Large, including shrink-to-fit
 - Follows your watch's Text Size: if it is set to Larger when the face first runs, the time starts at Super Large and, on Pebble Time 2 and Pebble Round 2, the date at Extra Large
 - Custom text and outline colors — every line gets a halo so it stays readable over busy map areas
-- National Weather Service weather: current conditions, temperature, feels like, dew point, humidity, wind, pressure, today's forecast, tonight/tomorrow, high/low, and active alerts, in imperial or metric units
+- National Weather Service weather: current conditions, temperature, feels like, dew point, humidity, wind, pressure, today's forecast, tonight/tomorrow, high/low, and active alerts, in the units your Pebble app uses, or imperial or metric
+- Pebble complications: any line can show one of the five readings you pick in the Pebble app, such as your next event or your phone's battery
 - Sunrise/sunset and the golden hour window, computed for your exact location and shown in your watch's own 12- or 24-hour format
 - Alert-aware lines that show your normal weather until an alert takes over, or count down to one that hasn't started yet, and clear themselves when the alert expires even if your phone is out of reach
 - Severe alerts pushed to your Pebble timeline as pins that last as long as the alert does, multi-day alerts included, with yellow cards for watches and red for warnings
+- Includes a plugin that offers National Weather Service alerts for your Pebble weather locations to other watchfaces and apps
 - Translucent, opaque, or radar off entirely — it makes a fine plain topo map face
 - A Bluetooth badge appears the moment your phone goes out of range, so you know the radar has stopped updating
 - Frugal by design: imagery is cut to 16 colors before it leaves the phone, an unchanged refresh isn't sent to the watch at all, and weather is only fetched when a weather line is actually configured or timeline pins are on
@@ -63,10 +65,12 @@ api.weather.gov — all free, no API keys, no accounts.
 - Coverage is **United States only**. These are US government services; there is
   no imagery or weather outside the country.
 - Needs the Pebble phone app for location, networking, and settings. The
-  yellow and red timeline cards need version 1.14.0.1 or newer.
+  yellow and red timeline cards need version 1.14.0.1 or newer. Complications,
+  the alerts plugin, and following the app's units need 2.0 or newer.
 - Pebble app 2.0 and newer asks before the face can use your location, your
   timeline, and the three sites its maps and weather come from. Allow them all
-  to get the full face.
+  to get the full face. It asks for your calendar only if a line shows a
+  complication that uses it.
 - Works on Pebble Time / Time Steel (basalt), Pebble Time Round (chalk),
   Pebble Time 2 (emery), and Pebble Round 2 (gabbro). Pebble Time 2 and
   Pebble Round 2 need PebbleOS 4.44.3 or newer.
@@ -145,6 +149,13 @@ uv run --with pillow python screenshots/tools/banner_bg.py --scenario 11 --span-
 uv run --with pillow --with resvg-py python screenshots/tools/banner.py
 ```
 
+## Release notes — v2.1.0
+
+- **Pebble complications** — five new line options show the readings you pick in the Pebble app under Settings → Plugins → Complications: your next event, your phone's battery, or anything an installed plugin offers. The settings page names what each one is set to. A reading may need a permission, and the app asks the first time a line shows it
+- **Same as Pebble app** — a new choice under Units follows the Pebble app's own settings, including mixes such as °C with mph, and wind in knots or m/s. If you have saved your settings before, your choice stays as it is
+- **Alerts for other watchfaces** — the face now includes a plugin that offers National Weather Service alerts for your Pebble weather locations to any watchface or app that reads plugins
+- All three need Pebble app 2.0 or newer
+
 ## Release notes — v2.0.0
 
 - **Asks for permission** — on Pebble app 2.0 and newer, you choose whether the face can use your location, your timeline, and the three sites its maps and weather come from
@@ -204,7 +215,7 @@ And one settings change:
 ## App information
 
 - **Author / company**: Leo Herzog (`companyName` in the built PBW)
-- **Version**: 2.0.0 (`versionLabel`)
+- **Version**: 2.1.0 (`versionLabel`)
 - **UUID**: `6808fb9d-6728-4be3-8e2a-e65cba4e94c6`
 - **Type**: watchface
 - **Platforms**: emery, basalt, gabbro, chalk

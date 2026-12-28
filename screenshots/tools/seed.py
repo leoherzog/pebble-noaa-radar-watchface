@@ -59,7 +59,7 @@ OBS_KEYS = ("temp", "desc", "dp", "rh", "ws", "wd", "wg", "hi", "wc", "pr")
 FCST_KEYS = ("d", "t", "s", "n")              # fetchFcst()'s period
 ALERT_KEYS = ("e", "sv", "ur", "on", "ex")    # fetchAlerts()'s feature
 
-# The ranks index.js's WX_SEV and WX_URG give the API's words.
+# The ranks alerts.js's SEVERITY and URGENCY give the API's words.
 WX_SEV = {"Extreme": 4, "Severe": 3, "Moderate": 2, "Minor": 1}
 WX_URG = {"Immediate": 3, "Expected": 2, "Future": 1}
 
